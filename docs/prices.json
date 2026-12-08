@@ -1,73 +1,73 @@
 {
-  "last_updated": "2026-12-04T19:33:25",
+  "last_updated": "2026-12-08T00:16:14",
   "prices": {
     "APEX.NS": {
-      "price": 299.85,
+      "price": 323.85,
       "name": "Apex Frozen Foods Limited",
       "currency": "INR"
     },
     "BOMDYEING.NS": {
-      "price": 99.82,
+      "price": 99.81,
       "name": "The Bombay Dyeing and Manufacturing Company Limited",
       "currency": "INR"
     },
     "COSMOFIRST.NS": {
-      "price": 789.55,
+      "price": 807.7,
       "name": "Cosmo First Limited",
       "currency": "INR"
     },
     "GULPOLY.NS": {
-      "price": 157.24,
+      "price": 155.3,
       "name": "Gulshan Polyols Limited",
       "currency": "INR"
     },
     "IGPL.NS": {
-      "price": 526.25,
+      "price": 536.5,
       "name": "I G Petrochemicals Limited",
       "currency": "INR"
     },
     "JAGRAN.NS": {
-      "price": 66.84,
+      "price": 66.1,
       "name": "Jagran Prakashan Limited",
       "currency": "INR"
     },
     "KIRIINDUS.NS": {
-      "price": 487.6,
+      "price": 483.35,
       "name": "Kiri Industries Limited",
       "currency": "INR"
     },
     "KRBL.NS": {
-      "price": 414.45,
+      "price": 413.4,
       "name": "KRBL Limited",
       "currency": "INR"
     },
     "SHREEPUSHK.NS": {
-      "price": 465.25,
+      "price": 457.0,
       "name": "Shree Pushkar Chemicals & Fertilisers Limited",
       "currency": "INR"
     },
     "STLNETWORK.NS": {
-      "price": 46.06,
+      "price": 45.81,
       "name": "STL Networks Limited",
       "currency": "INR"
     },
     "STLTECH.NS": {
-      "price": 636.15,
+      "price": 605.3,
       "name": "Sterlite Technologies Limited",
       "currency": "INR"
     },
     "TGVSL.NS": {
-      "price": 118.32,
+      "price": 120.88,
       "name": "TGV SRAAC Limited",
       "currency": "INR"
     },
     "TNPL.NS": {
-      "price": 133.02,
+      "price": 132.93,
       "name": "Tamil Nadu Newsprint and Papers Limited",
       "currency": "INR"
     },
     "VALIANTORG.NS": {
-      "price": 336.05,
+      "price": 329.4,
       "name": "Valiant Organics Limited",
       "currency": "INR"
     },
@@ -77,22 +77,22 @@
       "currency": "INR"
     },
     "532457.BO": {
-      "price": 157.0,
+      "price": 155.0,
       "name": "Gulshan Polyols Ltd",
       "currency": "INR"
     },
     "507753.BO": {
-      "price": 118.0,
+      "price": 121.0,
       "name": "TGV Sraac Ltd",
       "currency": "INR"
     },
     "524051.BO": {
-      "price": 1007.0,
+      "price": 1022.0,
       "name": "Polyplex Corporation Ltd",
       "currency": "INR"
     },
     "500199.BO": {
-      "price": 526.0,
+      "price": 536.0,
       "name": "I G Petrochemicals Ltd",
       "currency": "INR"
     },
@@ -102,72 +102,72 @@
       "currency": "INR"
     },
     "AARVI.NS": {
-      "price": 121.4,
+      "price": 117.75,
       "name": "Aarvi Encon Limited",
       "currency": "INR"
     },
     "NATHBIOGEN.NS": {
-      "price": 126.93,
+      "price": 126.87,
       "name": "Nath Bio-Genes (India) Limited",
       "currency": "INR"
     },
     "NCLIND.NS": {
-      "price": 169.78,
+      "price": 170.34,
       "name": "NCL Industries Limited",
       "currency": "INR"
     },
     "COALINDIA.NS": {
-      "price": 387.5,
+      "price": 390.5,
       "name": "Coal India Limited",
       "currency": "INR"
     },
     "POLYPLEX.NS": {
-      "price": 1006.8,
+      "price": 1022.0,
       "name": "Polyplex Corporation Limited",
       "currency": "INR"
     },
     "ZEEL.NS": {
-      "price": 69.0,
+      "price": 68.95,
       "name": "Zee Entertainment Enterprises Limited",
       "currency": "INR"
     },
     "505200.BO": {
-      "price": 8100.0,
+      "price": 8110.0,
       "name": "Eicher Motors Ltd",
       "currency": "INR"
     },
     "AARTIIND.NS": {
-      "price": 449.1,
+      "price": 447.85,
       "name": "Aarti Industries Limited",
       "currency": "INR"
     },
     "AKSHARCHEM.NS": {
-      "price": 320.15,
+      "price": 333.85,
       "name": "AksharChem (India) Limited",
       "currency": "INR"
     },
     "DYNPRO.NS": {
-      "price": 230.4,
+      "price": 226.33,
       "name": "Dynemic Products Limited",
       "currency": "INR"
     },
     "ENIL.NS": {
-      "price": 76.61,
+      "price": 76.43,
       "name": "Entertainment Network (India) Limited",
       "currency": "INR"
     },
     "EXCELINDUS.NS": {
-      "price": 980.35,
+      "price": 968.6,
       "name": "Excel Industries Limited",
       "currency": "INR"
     },
     "GAEL.NS": {
-      "price": 134.39,
+      "price": 137.51,
       "name": "Gujarat Ambuja Exports Limited",
       "currency": "INR"
     },
     "GNFC.NS": {
-      "price": 443.2,
+      "price": 442.35,
       "name": "Gujarat Narmada Valley Fertilizers & Chemicals Limited",
       "currency": "INR"
     },
@@ -177,62 +177,62 @@
       "currency": "INR"
     },
     "HIMATSEIDE.NS": {
-      "price": 59.95,
+      "price": 60.31,
       "name": "Himatsingka Seide Limited",
       "currency": "INR"
     },
     "JSWSTEEL.NS": {
-      "price": 1303.6,
+      "price": 1346.9,
       "name": "JSW Steel Limited",
       "currency": "INR"
     },
     "MOIL.NS": {
-      "price": 226.61,
+      "price": 233.5,
       "name": "MOIL Limited",
       "currency": "INR"
     },
     "NAHARSPING.NS": {
-      "price": 290.7,
+      "price": 298.6,
       "name": "Nahar Spinning Mills Limited",
       "currency": "INR"
     },
     "NATIONALUM.NS": {
-      "price": 300.95,
+      "price": 305.85,
       "name": "National Aluminium Company Limited",
       "currency": "INR"
     },
     "NCC.NS": {
-      "price": 124.42,
+      "price": 123.86,
       "name": "NCC Limited",
       "currency": "INR"
     },
     "OAL.NS": {
-      "price": 489.45,
+      "price": 484.6,
       "name": "Oriental Aromatics Limited",
       "currency": "INR"
     },
     "RADIOCITY.NS": {
-      "price": 5.95,
+      "price": 6.01,
       "name": "Music Broadcast Limited",
       "currency": "INR"
     },
     "SAIL.NS": {
-      "price": 159.2,
+      "price": 162.5,
       "name": "Steel Authority of India Limited",
       "currency": "INR"
     },
     "SANGHVIMOV.NS": {
-      "price": 394.25,
+      "price": 387.0,
       "name": "Sanghvi Movers Limited",
       "currency": "INR"
     },
     "SHYAMMETL.NS": {
-      "price": 1344.4,
+      "price": 1353.9,
       "name": "Shyam Metalics and Energy Limited",
       "currency": "INR"
     },
     "500166.BO": {
-      "price": 216.0,
+      "price": 214.0,
       "name": "Goodricke Group Ltd",
       "currency": "INR"
     },
@@ -242,27 +242,27 @@
       "currency": "INR"
     },
     "GOODRICKE.NS": {
-      "price": 216.0,
+      "price": 214.0,
       "name": "Goodricke Group Ltd",
       "currency": "INR"
     },
     "JUNIORBEES.NS": {
-      "price": 794.12,
+      "price": 795.52,
       "name": "Nippon India ETF Nifty Next 50 Junior BeES",
       "currency": "INR"
     },
     "STHINPA.NS": {
-      "price": 99.0,
+      "price": 100.0,
       "name": "South India Paper Mills Ltd",
       "currency": "INR"
     },
     "TIRUMALCHM.NS": {
-      "price": 113.69,
+      "price": 117.27,
       "name": "Thirumalai Chemicals Limited",
       "currency": "INR"
     },
     "WIPRO.NS": {
-      "price": 195.49,
+      "price": 200.9,
       "name": "Wipro Limited",
       "currency": "INR"
     }
