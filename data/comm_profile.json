@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-22T07:11:54.109646",
+  "generated_at": "2026-12-23T06:46:53.951630",
   "grace_days": 10,
   "mcap_min_cr": 50.0,
   "mcap_max_cr": 1000000000000.0,
@@ -22291,8 +22291,8 @@
       "presentation": true,
       "concall": true,
       "status": "both",
-      "date": "2026-11-26",
-      "pres_date": "2026-11-20",
+      "date": "2026-12-22",
+      "pres_date": "2026-12-22",
       "call_date": "2026-11-26",
       "prev_quarter": "Q1 FY27",
       "prev_concall": true
@@ -26344,6 +26344,20 @@
       "prev_concall": null
     },
     {
+      "company": "Tieramet Limited",
+      "symbol": "TIERAMET",
+      "mcap_cr": 717.0,
+      "quarter": "Q2 FY27",
+      "presentation": true,
+      "concall": true,
+      "status": "both",
+      "date": "2026-12-11",
+      "pres_date": "2026-12-11",
+      "call_date": "2026-12-11",
+      "prev_quarter": null,
+      "prev_concall": null
+    },
+    {
       "company": "Mukka Proteins Limited",
       "symbol": "MUKKA",
       "mcap_cr": 719.0,
@@ -26678,20 +26692,6 @@
       "call_date": "2026-11-10",
       "prev_quarter": "Q1 FY27",
       "prev_concall": true
-    },
-    {
-      "company": "Tieramet Limited",
-      "symbol": "TIERAMET",
-      "mcap_cr": 793.0,
-      "quarter": "Q2 FY27",
-      "presentation": true,
-      "concall": true,
-      "status": "both",
-      "date": "2026-12-11",
-      "pres_date": "2026-12-11",
-      "call_date": "2026-12-11",
-      "prev_quarter": null,
-      "prev_concall": null
     },
     {
       "company": "Kopran Limited",
@@ -28962,6 +28962,20 @@
       "prev_concall": true
     },
     {
+      "company": "IZMO Limited",
+      "symbol": "IZMO",
+      "mcap_cr": 1412.0,
+      "quarter": "Q2 FY27",
+      "presentation": false,
+      "concall": true,
+      "status": "call_only",
+      "date": "2026-12-22",
+      "pres_date": "",
+      "call_date": "2026-12-22",
+      "prev_quarter": "Q1 FY27",
+      "prev_concall": false
+    },
+    {
       "company": "Shalby Limited",
       "symbol": "SHALBY",
       "mcap_cr": 1420.0,
@@ -29487,9 +29501,9 @@
       "presentation": true,
       "concall": true,
       "status": "both",
-      "date": "2026-12-08",
+      "date": "2026-12-22",
       "pres_date": "2026-12-07",
-      "call_date": "2026-12-08",
+      "call_date": "2026-12-22",
       "prev_quarter": "Q1 FY27",
       "prev_concall": true
     },
@@ -31223,9 +31237,9 @@
       "presentation": true,
       "concall": true,
       "status": "both",
-      "date": "2026-12-03",
+      "date": "2026-12-22",
       "pres_date": "2026-11-14",
-      "call_date": "2026-12-03",
+      "call_date": "2026-12-22",
       "prev_quarter": "Q1 FY27",
       "prev_concall": true
     },
@@ -31575,7 +31589,7 @@
       "status": "both",
       "date": "2026-12-22",
       "pres_date": "2026-12-22",
-      "call_date": "2026-12-20",
+      "call_date": "2026-12-22",
       "prev_quarter": null,
       "prev_concall": null
     },
@@ -33239,9 +33253,9 @@
       "presentation": true,
       "concall": true,
       "status": "both",
-      "date": "2026-12-21",
+      "date": "2026-12-22",
       "pres_date": "2026-11-05",
-      "call_date": "2026-12-21",
+      "call_date": "2026-12-22",
       "prev_quarter": null,
       "prev_concall": null
     },
@@ -33645,8 +33659,8 @@
       "presentation": true,
       "concall": true,
       "status": "both",
-      "date": "2026-12-21",
-      "pres_date": "2026-12-08",
+      "date": "2026-12-22",
+      "pres_date": "2026-12-22",
       "call_date": "2026-12-21",
       "prev_quarter": null,
       "prev_concall": null
@@ -37705,9 +37719,9 @@
       "presentation": true,
       "concall": true,
       "status": "both",
-      "date": "2026-12-04",
+      "date": "2026-12-22",
       "pres_date": "2026-10-15",
-      "call_date": "2026-12-04",
+      "call_date": "2026-12-22",
       "prev_quarter": "Q1 FY27",
       "prev_concall": true
     },
@@ -39315,9 +39329,9 @@
       "presentation": true,
       "concall": true,
       "status": "both",
-      "date": "2026-12-17",
+      "date": "2026-12-22",
       "pres_date": "2026-10-16",
-      "call_date": "2026-12-17",
+      "call_date": "2026-12-22",
       "prev_quarter": "Q1 FY27",
       "prev_concall": true
     },
@@ -41709,9 +41723,9 @@
       "presentation": true,
       "concall": true,
       "status": "both",
-      "date": "2026-11-10",
+      "date": "2026-12-23",
       "pres_date": "2026-10-19",
-      "call_date": "2026-11-10",
+      "call_date": "2026-12-23",
       "prev_quarter": "Q1 FY27",
       "prev_concall": true
     },
@@ -42563,9 +42577,9 @@
       "presentation": true,
       "concall": true,
       "status": "both",
-      "date": "2026-12-17",
+      "date": "2026-12-22",
       "pres_date": "2026-10-23",
-      "call_date": "2026-12-17",
+      "call_date": "2026-12-22",
       "prev_quarter": "Q1 FY27",
       "prev_concall": true
     },
@@ -42955,9 +42969,9 @@
       "presentation": true,
       "concall": true,
       "status": "both",
-      "date": "2026-12-16",
+      "date": "2026-12-22",
       "pres_date": "2026-12-15",
-      "call_date": "2026-12-16",
+      "call_date": "2026-12-22",
       "prev_quarter": "Q1 FY27",
       "prev_concall": true
     },
