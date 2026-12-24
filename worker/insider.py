@@ -2,15 +2,31 @@
 Worker: Fetches BSE + NSE insider trading disclosures (SEBI PIT Reg 2015).
 Deduplicates across exchanges, maintains 1-year rolling window.
 Run daily via GitHub Actions.
+
+Sources:
+  NSE  corporates-pit-gg lists filings; each filing's XBRL holds the trades.
+       NSE moved here in May 2026 — the old corporates-pit API still answers
+       "success" but has returned no rows since, which went unnoticed for
+       months. Hence the --check step below.
+  BSE  getCorp_Regulation_ng. Returned nothing from 23 Sep 2026 (403 Access
+       Denied when tested); still tried each run in case it returns.
+
+  python worker/insider.py --check   # exit 1 if new trades stopped arriving
 """
 
+import html
 import json
 import os
 import re
+import sys
 import time
 import requests
 import httpx
+from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
+
+import nse_daily
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA_DIR = os.path.join(ROOT, "data")
@@ -52,6 +68,16 @@ def dedup_key(trade):
     qty = abs(trade.get("qty", 0))
     txn = trade.get("txn_type", "").lower()[0] if trade.get("txn_type") else "?"
     return f"{company}_{person}_{date}_{qty}_{txn}"
+
+
+def scrip_key(trade):
+    """Second dedup key: BSE and NSE spell company names differently, but NSE
+    filings carry the BSE scrip code."""
+    if not trade.get("scrip_code"):
+        return None
+    person = re.sub(r"\s+", "", trade.get("person", "").lower())
+    txn = (trade.get("txn_type") or "?").lower()[0]
+    return f"#{trade['scrip_code']}_{person}_{trade.get('date', '')}_{abs(trade.get('qty', 0))}_{txn}"
 
 
 def normalize_date(s):
@@ -288,6 +314,146 @@ def fetch_nse_insider(from_date, to_date):
     return trades
 
 
+# ─── NSE XBRL filings (the live source since May 2026) ───────────────────────
+
+PIT_LIST_URL = "https://www.nseindia.com/api/corporates-pit-gg?index=equities&from_date={f}&to_date={t}"
+PIT_START = datetime(2026, 5, 1).date()   # first month of the new system
+PIT_RECENT_DAYS = 12                      # always re-listed
+PIT_MAX_FILINGS = 1200                    # per run; the rest wait for the next run
+PIT_WORKERS = 4
+_XBRL_FACT = re.compile(r'<in-bse-co:(\w+)\s+contextRef="([^"]+)"[^>]*>([^<]*)<')
+
+
+def list_nse_filings(client, start, end):
+    """Filing metadata for a date range, or None if the call failed."""
+    url = PIT_LIST_URL.format(f=start.strftime("%d-%m-%Y"), t=end.strftime("%d-%m-%Y"))
+    try:
+        r = client.get(url)
+        r.raise_for_status()
+        return r.json().get("data") or []
+    except Exception as e:
+        log(f"  NSE filings {start} to {end}: {e}")
+        return None
+
+
+def parse_nse_xbrl(text, meta):
+    """One filing -> list of trades (a filing can disclose many)."""
+    ctx = defaultdict(dict)
+    for tag, c, v in _XBRL_FACT.findall(text):
+        ctx[c][tag] = html.unescape(v).strip()
+    main_facts = ctx.pop("MainI", {})
+    scrip = main_facts.get("ScripCode", "")
+    if not scrip.isdigit() or int(scrip) == 0:
+        scrip = ""
+    trades = []
+    for f in ctx.values():
+        if not f.get("NameOfThePerson"):
+            continue
+        qty = safe_int(f.get("SecuritiesAcquiredOrDisposedNumberOfSecurity"))
+        value = safe_float(f.get("SecuritiesAcquiredOrDisposedValueOfSecurity"))
+        # Holdings are fractions of 1 in the XBRL (0.2487 = 24.87%)
+        pct = lambda k: round(safe_float(f.get(k)) * 100, 2)
+        t = {
+            "date": normalize_date(
+                f.get("DateOfAllotmentAdviceOrAcquisitionOfSharesOrSaleOfSharesSpecifyFromDate")
+                or f.get("DateOfIntimationToCompany") or main_facts.get("DateOfFiling")),
+            "company": (meta.get("companyName") or main_facts.get("NameOfTheCompany") or "").strip(),
+            "scrip_code": scrip,
+            "nse_symbol": (meta.get("symbol") or "").strip(),
+            "exchange": "NSE",
+            "txn_type": normalize_txn(f.get("SecuritiesAcquiredOrDisposedTransactionType")),
+            "mode": f.get("ModeOfAcquisitionOrDisposal", ""),
+            "person": f["NameOfThePerson"],
+            "category": normalize_category(f.get("CategoryOfPerson")),
+            "qty": qty,
+            "price": round(value / qty, 2) if qty and value else 0.0,
+            "value_cr": round(value / 1e7, 2),
+            "security_type": f.get("TypeOfInstrument") or "Equity",
+            "before_pct": pct("SecuritiesHeldPriorToAcquisitionOrDisposalPercentageOfShareholding"),
+            "after_pct": pct("SecuritiesHeldPostAcquistionOrDisposalPercentageOfShareholding"),
+            "industry": "",
+        }
+        if t["company"] and t["date"]:
+            trades.append(t)
+    return trades
+
+
+def fetch_nse_filings(today, done_ids):
+    """Trades from every NSE filing not yet processed, newest filings first.
+    Returns [(meta, trades)] and adds processed filing ids to done_ids. Filings
+    that fail to download are left out of done_ids, so the next run retries."""
+    client = _get_nse_client()
+    if not client:
+        return []
+    pending = {}
+    end = today
+    try:
+        while end >= PIT_START:
+            start = max(PIT_START, end - timedelta(days=PIT_RECENT_DAYS if end == today else 27))
+            listed = list_nse_filings(client, start, end)
+            for x in listed or []:
+                if x.get("appId") and x.get("xmlFileName") and x["appId"] not in done_ids:
+                    pending[x["appId"]] = x
+            end = start - timedelta(days=1)
+            time.sleep(0.7)
+    finally:
+        client.close()
+
+    todo = sorted(pending.values(), key=lambda x: int(x["appId"]), reverse=True)[:PIT_MAX_FILINGS]
+    log(f"  NSE filings: {len(pending)} not yet processed, reading {len(todo)}")
+
+    sess = requests.Session()
+    sess.headers["User-Agent"] = nse_daily.UA
+
+    def one(meta):
+        try:
+            r = sess.get(meta["xmlFileName"].replace("nseindia.in", "nseindia.com"), timeout=25)
+            if r.status_code != 200 or "in-bse-co:" not in r.text:
+                return meta, None
+            return meta, parse_nse_xbrl(r.text, meta)
+        except Exception:
+            return meta, None
+
+    out, failed = [], 0
+    with ThreadPoolExecutor(max_workers=PIT_WORKERS) as ex:
+        for meta, trades in ex.map(one, todo):
+            if trades is None:
+                failed += 1
+                continue
+            done_ids.add(meta["appId"])
+            out.append((meta, trades))
+    log(f"  NSE filings: {sum(len(t) for _, t in out)} trades from {len(out)} filings"
+        + (f", {failed} failed (will retry)" if failed else ""))
+    return out
+
+
+def apply_revision(existing, meta, trades):
+    """A revised filing replaces the trades it corrects: same company and
+    person, and either the date or the quantity unchanged."""
+    if meta.get("typeOfSubmission") != "Revision":
+        return existing
+    person = lambda t: re.sub(r"\s+", "", t.get("person", "").lower())
+    same_co = lambda a, b: any(a.get(k) and a.get(k) == b.get(k) for k in ("nse_symbol", "scrip_code"))
+    fixed = defaultdict(list)
+    for t in trades:
+        fixed[person(t)].append(t)
+    return [t for t in existing
+            if not any(same_co(t, n) and (t["date"] == n["date"] or t["qty"] == n["qty"])
+                       for n in fixed.get(person(t), []))]
+
+
+def drop_cross_listed(trades):
+    """Keep one copy of a trade that reached us via both exchanges."""
+    seen, out = set(), []
+    for t in trades:
+        k = scrip_key(t)
+        if k and k in seen:
+            continue
+        seen.add(k)
+        out.append(t)
+    return out
+
+
 # ─── Market Cap Enrichment ────────────────────────────────────────────────────
 
 def _format_mcap(raw):
@@ -407,11 +573,66 @@ def enrich_market_caps(trades, mcap_cache):
 def merge_trades(bse, nse, seen_keys_set):
     new_trades = []
     for t in bse + nse:
-        key = dedup_key(t)
-        if key and key not in seen_keys_set:
-            seen_keys_set.add(key)
-            new_trades.append(t)
+        key, alt = dedup_key(t), scrip_key(t)
+        if key in seen_keys_set or (alt and alt in seen_keys_set):
+            continue
+        seen_keys_set.update(k for k in (key, alt) if k)
+        new_trades.append(t)
     return new_trades
+
+
+# ─── Market cap refresh ───────────────────────────────────────────────────────
+
+def _name_key(name):
+    n = re.sub(r"[^a-z0-9 ]", " ", (name or "").lower())
+    return re.sub(r"\b(ltd|limited|the)\b|\s+", "", n)
+
+
+def refresh_nse_mcaps(trades):
+    """Restate every NSE-listed company at the latest daily market cap. Trades
+    reported via BSE carry only a scrip code, so map those to NSE symbols."""
+    daily = nse_daily.load(log)
+    if not daily:
+        return
+    by_scrip, by_name = {}, {}
+    try:
+        with open(os.path.join(DATA_DIR, "scrips.json"), encoding="utf-8") as f:
+            scrips = json.load(f)
+        by_name = {_name_key(s["IssuerName"]): s["NSESymbol"] for s in scrips if s.get("NSESymbol")}
+        by_scrip = {s["ScripCode"]: s["NSESymbol"] for s in scrips if s.get("ScripCode") and s.get("NSESymbol")}
+    except Exception as e:
+        log(f"  scrips.json unavailable: {e}")
+    by_scrip.update({t["scrip_code"]: t["nse_symbol"] for t in trades
+                     if t.get("scrip_code") and t.get("nse_symbol")})
+    n = 0
+    for t in trades:
+        sym = t.get("nse_symbol") or by_scrip.get(t.get("scrip_code")) or by_name.get(_name_key(t["company"]))
+        v = daily["mcap"].get(sym)
+        if v:
+            t["market_cap"], t["market_cap_fmt"] = round(v), _format_mcap(v)
+            n += 1
+    log(f"  Market cap refreshed from NSE daily file: {n}/{len(trades)} trades")
+
+
+# ─── Health check ─────────────────────────────────────────────────────────────
+
+STALE_DAYS = 6   # normal gap is 0-2 days; allows for a holiday week
+
+
+def newest_date(trades):
+    today = (datetime.utcnow() + timedelta(hours=5, minutes=30)).strftime("%Y-%m-%d")
+    return max((t["date"] for t in trades if t.get("date", "") <= today), default="")
+
+
+def check():
+    """Fail loudly (GitHub emails the owner) when trades stop arriving. Runs
+    after the commit step, so whatever was fetched is already saved."""
+    newest = newest_date(load_existing().get("trades", []))
+    age = (datetime.utcnow() - datetime.strptime(newest, "%Y-%m-%d")).days if newest else 999
+    if age > STALE_DAYS:
+        log(f"::error::No new insider trades for {age} days (newest: {newest or 'none'}) — a source has probably changed.")
+        sys.exit(1)
+    log(f"Newest insider trade: {newest} — OK")
 
 
 # ─── Main ─────────────────────────────────────────────────────────────────────
@@ -423,6 +644,8 @@ def main():
     existing_data = load_existing()
     existing_trades = existing_data.get("trades", [])
     seen_keys = set(existing_data.get("seen_keys", []))
+    seen_keys.update(k for k in map(scrip_key, existing_trades) if k)
+    done_ids = set(existing_data.get("nse_filings_done", []))
 
     # Allow forcing a full backfill via env var (used by workflow_dispatch)
     force_backfill = os.environ.get("INSIDER_BACKFILL", "").lower() in ("1", "true", "yes")
@@ -469,11 +692,10 @@ def main():
         if capped_days:
             log(f"  WARN: {len(capped_days)} days hit 25-cap")
 
-        if force_backfill:
-            # Replace existing data with fresh backfill
-            existing_trades = all_new
-        else:
-            existing_trades = all_new
+        # Merge, never replace: BSE has refused this API since Sep 2026, so a
+        # fresh pull can no longer rebuild the history already saved.
+        existing_trades = all_new + merge_trades(existing_trades, [], seen_keys)
+        done_ids = set()
     else:
         # Incremental: last 7 days as daily BSE calls + one NSE range call.
         # 7-day window handles weekend filings (BSE often files Sat/Sun) and
@@ -496,6 +718,18 @@ def main():
         log(f"Incremental ({LOOKBACK_DAYS}d): BSE={len(bse_all)} NSE={len(nse)} | new={len(new_t)}")
         existing_trades = new_t + existing_trades
 
+    # NSE filings. Oldest first, so a revision always follows its original.
+    added = 0
+    for meta, trades in reversed(fetch_nse_filings(ist_now.date(), done_ids)):
+        existing_trades = apply_revision(existing_trades, meta, trades)
+        if meta.get("typeOfSubmission") == "Revision":
+            seen_keys -= {k for t in trades for k in (dedup_key(t), scrip_key(t))}
+        new_t = merge_trades([], trades, seen_keys)
+        existing_trades = new_t + existing_trades
+        added += len(new_t)
+    log(f"NSE filings: {added} new trades added")
+    existing_trades = drop_cross_listed(existing_trades)
+
     # Trim to 1 year
     cutoff = (ist_now - timedelta(days=365)).strftime("%Y-%m-%d")
     before = len(existing_trades)
@@ -505,7 +739,9 @@ def main():
     # Sort newest first
     existing_trades.sort(key=lambda x: x.get("date", ""), reverse=True)
 
-    # Enrich with market cap using persistent cache
+    # Market cap: NSE's daily file first (one download, refreshed every run),
+    # then per-company lookups only for what it doesn't cover.
+    refresh_nse_mcaps(existing_trades)
     mcap_cache = existing_data.get("mcap_cache", {})
     trades_needing_mcap = [t for t in existing_trades if t.get("market_cap") is None]
     if trades_needing_mcap:
@@ -518,10 +754,12 @@ def main():
         "last_updated": ist_now.strftime("%Y-%m-%dT%H:%M:%S"),
         "seen_keys": list(seen_keys)[:60000],
         "mcap_cache": mcap_cache,
+        "newest_trade": newest_date(existing_trades),
+        "nse_filings_done": sorted(done_ids, key=int),
     }
     save_data(out)
     log(f"Done — {len(existing_trades)} trades saved.")
 
 
 if __name__ == "__main__":
-    main()
+    check() if "--check" in sys.argv else main()

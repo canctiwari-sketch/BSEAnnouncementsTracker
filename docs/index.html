@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Time Wheel Capital - Announcements</title>
-    <link rel="stylesheet" href="style.css?v=20260929b">
+    <link rel="stylesheet" href="style.css?v=20261224a">
     <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 </head>
 <body>
@@ -162,6 +162,7 @@
         <div class="status-bar">
             <div id="insiderStatus" class="status"></div>
         </div>
+        <div id="insiderStale" class="stale-warning" style="display:none"></div>
 
         <!-- All Trades table -->
         <div id="insiderResults">
@@ -351,6 +352,7 @@
                     <option value="outperform3m">Outperforming (3M)</option>
                     <option value="underperform3m">Underperforming (3M)</option>
                     <option value="outperform_both">Outperforming (7D + 3M)</option>
+                    <option value="near_high">Within 5% of 52-week high</option>
                 </select>
             </label>
             <label>Cap size
@@ -368,6 +370,10 @@
             <label>Search<input type="text" id="rsSearch" placeholder="Company..." oninput="renderRelStrength()"></label>
             <button class="export-btn" onclick="exportRelStrength()">Export Excel</button>
         </div>
+        <details id="rsSectors" class="rs-sectors" style="display:none" open>
+            <summary>Sector rotation <small>NSE sector indices · click a period to sort by it</small></summary>
+            <div id="rsSectorBody" class="rs-sector-body"></div>
+        </details>
         <div class="status-bar"><div id="rsStatus" class="status"></div></div>
         <div id="rsResults">
             <table id="rsTable">
@@ -381,6 +387,7 @@
                     <th class="sortable" onclick="sortRelStrength('rs')">RS 7D vs Nifty 500</th>
                     <th class="sortable" onclick="sortRelStrength('pct_3m')">3M Change</th>
                     <th class="sortable" onclick="sortRelStrength('rs_3m')">RS 3M vs Nifty 500</th>
+                    <th class="sortable" onclick="sortRelStrength('from_hi')">From 52W High</th>
                     <th>Note</th>
                 </tr></thead>
                 <tbody id="rsBody"></tbody>
@@ -462,6 +469,6 @@
         </div>
     </div>
 
-    <script src="app.js?v=20260929a"></script>
+    <script src="app.js?v=20261224a"></script>
 </body>
 </html>

@@ -22,6 +22,8 @@ from datetime import datetime, timedelta
 import httpx
 import requests
 
+import nse_daily
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA_DIR = os.path.join(ROOT, "data")
 ANN_FILE = os.path.join(DATA_DIR, "announcements.json")
@@ -404,6 +406,15 @@ def main():
                 need.append((key, c["name"], c["symbol"]))
         log(f"mcap: {len(mcap_map)} from cache, fetching {len(need)} new (Yahoo->BSE->NSE file)...")
 
+    # Every NSE company gets the latest daily market cap; the slower chain
+    # below only handles what that file doesn't list.
+    daily_mcap = {s: v / 1e7 for s, v in ((nse_daily.load(log) or {}).get("mcap") or {}).items()}
+    for key, c in companies.items():
+        if c["symbol"] in daily_mcap:
+            mcap_map[key] = daily_mcap[c["symbol"]]
+    need = [n for n in need if n[0] not in mcap_map]
+    log(f"mcap: {len(mcap_map)} known after NSE daily file, {len(need)} left to look up")
+
     nse_by_sym, nse_by_name = {}, {}
     if need:
         nse_by_sym, nse_by_name = nse_xlsx_mcap()
@@ -456,13 +467,21 @@ def main():
             return "pending"
         return "none"
 
+    # Companies already shown this season stay, even if the share price has since
+    # taken them below the floor — rows must not vanish mid-season.
+    try:
+        with open(OUT_FILE, encoding="utf-8") as fh:
+            listed = {r.get("symbol") for r in json.load(fh).get("rows", []) if r.get("quarter") == SEASON_LABEL}
+    except Exception:
+        listed = set()
+
     rows = []
     for key, c in companies.items():
         mcap = mcap_map.get(key)   # may be None if screener+BSE both failed
         # Only drop when we KNOW the mcap is outside the band. If mcap is
         # unknown (source throttled / SME not on BSE), keep the company as N/A
         # rather than silently losing it (this is why IPHL/Rama disappeared).
-        if mcap is not None and (mcap < MCAP_MIN_CR or mcap > MCAP_MAX_CR):
+        if mcap is not None and c["symbol"] not in listed and (mcap < MCAP_MIN_CR or mcap > MCAP_MAX_CR):
             continue
         for q, qd in c["quarters"].items():
             rows.append({
@@ -503,6 +522,9 @@ def main():
             f"for {SEASON_LABEL} — likely a fetch issue, keeping prior data for this season. "
             f"Set ALLOW_SHRINK=1 if this shrink is intentional.")
         rows = prior_this_season
+    for r in prior:   # earlier quarters: same companies, so same current mcap
+        if r.get("symbol") in daily_mcap:
+            r["mcap_cr"] = round(daily_mcap[r["symbol"]], 0)
     rows = rows + prior
     log(f"total rows after merge: {len(rows)} (kept {len(prior)} from other quarters)")
 

@@ -4,6 +4,7 @@ Weekly Relative Strength note → Telegram.
 Reads data/rel_strength.json (built every weekday evening by rel_strength.py)
 and sends, for each of Mid / Small / Micro caps, the top 10 by 7-day RS and
 the top 10 by 3-month RS vs Nifty 500. Large caps are deliberately left out.
+Opens with sector rotation; stocks within 2% of their 52-week high get a 🔥.
 
 Runs Saturday morning, so the data is Friday's close.
 
@@ -26,6 +27,8 @@ RS_FILE = os.path.join(ROOT, "data", "rel_strength.json")
 SITE_URL = "https://canctiwari-sketch.github.io/BSEAnnouncementsTracker/"
 
 TOP_N = 10
+SECTOR_N = 5            # leading / lagging sectors to list
+NEAR_HIGH = -2.0        # % from the 52-week high that earns the 🔥 mark
 STALE_DAYS = 5          # warn in the note if the data is older than this
 TG_LIMIT = 4000         # Telegram caps a message at 4096 chars
 
@@ -61,12 +64,24 @@ def _line(i, r, move_key, rs_key):
     # Same "Google → screener.in" link the website uses for company names.
     q = urllib.parse.quote(f"{r.get('name') or r.get('symbol')} screener.in")
     sme = " · SME" if r.get("sme") else ""
-    return (f"{i}. <a href=\"https://www.google.com/search?q={q}\">{name}</a>{sme}\n"
+    hot = " 🔥" if r.get("from_hi") is not None and r["from_hi"] >= NEAR_HIGH else ""
+    return (f"{i}. <a href=\"https://www.google.com/search?q={q}\">{name}</a>{sme}{hot}\n"
             f"     {_pct(r.get(move_key))}  (RS {_pct(r.get(rs_key))}) · {_mcap(r.get('mcap_cr'))}")
 
 
 def _top(rows, key):
     return sorted((r for r in rows if r.get(key) is not None), key=lambda r: -r[key])[:TOP_N]
+
+
+def _sector_lines(sectors):
+    """Best and worst sector indices over the week, with 1- and 3-month moves."""
+    ranked = sorted((s for s in sectors if s.get("pct_7d") is not None), key=lambda s: -s["pct_7d"])
+    if len(ranked) < 2 * SECTOR_N:
+        return []
+    line = lambda s: (f"• {html.escape(s['name'])}: {_pct(s['pct_7d'])}"
+                      f"  (1m {_pct(s.get('pct_1m'))}, 3m {_pct(s.get('pct_3m'))})")
+    return ["<b>🔄 Sector rotation · 1 week</b>", "<b>Leading</b>", *map(line, ranked[:SECTOR_N]),
+            "<b>Lagging</b>", *map(line, ranked[:-SECTOR_N - 1:-1])]
 
 
 def build_messages(data):
@@ -79,7 +94,7 @@ def build_messages(data):
         f"Data as of <b>{_fmt_date(latest)}</b> close",
         f"{html.escape(bench)}: 1 week {_pct(data.get('benchmark_pct'))} · "
         f"3 months {_pct(data.get('benchmark_pct_3m'))}",
-        "RS = stock's move minus the index's move.",
+        "RS = stock's move minus the index's move. 🔥 = within 2% of its 52-week high.",
     ]
     try:
         age = (date.today() - date.fromisoformat(latest)).days
@@ -100,7 +115,9 @@ def build_messages(data):
         parts += [_line(i, r, "pct_3m", "rs_3m") for i, r in enumerate(top3, 1)] or ["(no data)"]
         messages.append("\n".join(parts))
 
-    messages[0] = "\n".join(header) + "\n\n" + messages[0]
+    sectors = _sector_lines(data.get("sectors") or [])
+    intro = "\n".join(header) + ("\n\n" + "\n".join(sectors) if sectors else "")
+    messages.insert(0, intro)
     messages[-1] += f"\n\n<a href=\"{SITE_URL}\">Open the full Rel Strength tab</a>"
     return messages
 

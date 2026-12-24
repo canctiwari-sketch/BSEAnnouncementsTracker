@@ -18,8 +18,10 @@ Design notes (hard-won from the raw data):
   (a 1:10 split shows as a fake -90% "return"), and real single-day moves are
   capped by circuit limits (~20%), so factors beyond +/-35% are corporate
   actions, not price action.
-- Market cap joined from NSE's official semi-annual mcap file (same source
-  comm_profile.py uses — covers the full universe including SME).
+- Market cap and 52-week range come from NSE's daily PR zip (nse_daily.py).
+  The semi-annual mcap file is only a fallback: it is a 6-month average, which
+  put ~12% of stocks in the wrong size bucket.
+- Sector rotation uses the same daily index file as the benchmark.
 """
 import io
 import os
@@ -30,6 +32,8 @@ import zipfile
 from datetime import datetime, timedelta
 
 import requests
+
+import nse_daily
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA_DIR = os.path.join(ROOT, "data")
@@ -131,19 +135,29 @@ def fetch_bhavcopy(sess, day, exchange="NSE"):
     return out or None
 
 
+_index_cache = {}
+
+
+def fetch_index_map(sess, day):
+    """{index name: close} for one day; empty if that date has no file."""
+    key = day.strftime("%d%m%Y")
+    if key not in _index_cache:
+        out = {}
+        try:
+            r = sess.get(IDX_URL.format(d=key), timeout=30)
+            if r.status_code == 200:
+                for row in csv.DictReader(io.StringIO(r.text)):
+                    v = (row.get("Closing Index Value") or "").replace(",", "").strip()
+                    if v and v != "-":
+                        out[(row.get("Index Name") or "").strip()] = float(v)
+        except Exception as e:
+            log(f"  index file {day:%Y-%m-%d} error: {e}")
+        _index_cache[key] = out
+    return _index_cache[key]
+
+
 def fetch_index_close(sess, day, index_name=BENCHMARK):
-    url = IDX_URL.format(d=day.strftime("%d%m%Y"))
-    try:
-        r = sess.get(url, timeout=30)
-        if r.status_code != 200:
-            return None
-        for row in csv.DictReader(io.StringIO(r.text)):
-            if (row.get("Index Name") or "").strip() == index_name:
-                v = (row.get("Closing Index Value") or "").replace(",", "").strip()
-                return float(v) if v and v != "-" else None
-    except Exception as e:
-        log(f"  index file {day:%Y-%m-%d} error: {e}")
-    return None
+    return fetch_index_map(sess, day).get(index_name)
 
 
 def fetch_equity_symbols(sess):
@@ -190,8 +204,55 @@ def download_span(sess, span_start, latest_day, latest_bhav, exchange="NSE"):
     return out
 
 
+# Index name in NSE's file -> label shown on the site and in the Telegram note.
+SECTORS = {
+    "Nifty Auto": "Auto", "Nifty Bank": "Banks", "Nifty PSU Bank": "PSU Banks",
+    "Nifty Private Bank": "Private Banks", "Nifty Financial Services": "Financial Services",
+    "Nifty NBFC": "NBFC", "Nifty Capital Markets": "Capital Markets",
+    "Nifty Insurance": "Insurance", "Nifty Housing Finance": "Housing Finance",
+    "Nifty IT": "IT", "Nifty Telecommunications": "Telecom", "Nifty Media": "Media",
+    "Nifty FMCG": "FMCG", "Nifty Consumer Durables": "Consumer Durables",
+    "Nifty Retail": "Retail", "Nifty India Tourism": "Tourism",
+    "Nifty Pharma": "Pharma", "Nifty Hospitals": "Hospitals",
+    "Nifty Metal": "Metals", "Nifty Chemicals": "Chemicals", "Nifty Cement": "Cement",
+    "Nifty Construction": "Construction", "Nifty Realty": "Realty",
+    "Nifty Capital Goods": "Capital Goods", "Nifty India Defence": "Defence",
+    "Nifty India Railways PSU": "Railways PSU", "Nifty Power": "Power",
+    "Nifty Oil & Gas": "Oil & Gas", "Nifty Energy": "Energy",
+    "Nifty Sugar & Ethanol": "Sugar & Ethanol",
+    "Nifty Transportation & Logistics": "Transport & Logistics",
+}
+
+
+def build_sectors(sess, latest_day, base7_day, base3_day):
+    """1-week / 1-month / 3-month change per sector index. A period is None
+    when that index did not exist yet on the base date."""
+    now = fetch_index_map(sess, latest_day)
+    if not now:
+        return []
+    month_map = {}
+    probe = latest_day - timedelta(days=30)
+    for _ in range(SEARCH_WINDOW_DAYS):
+        month_map = fetch_index_map(sess, probe)
+        if month_map:
+            break
+        probe -= timedelta(days=1)
+    bases = {"pct_7d": fetch_index_map(sess, base7_day), "pct_1m": month_map,
+             "pct_3m": fetch_index_map(sess, base3_day) if base3_day else {}}
+    out = []
+    for idx, label in SECTORS.items():
+        if not now.get(idx):
+            continue
+        row = {"name": label, "index": idx}
+        for k, base in bases.items():
+            row[k] = round((now[idx] / base[idx] - 1) * 100, 2) if base.get(idx) else None
+        out.append(row)
+    out.sort(key=lambda s: -(s["pct_7d"] if s["pct_7d"] is not None else -999))
+    return out
+
+
 def load_mcap_map():
-    """symbol -> mcap Cr from NSE's official semi-annual mcap file."""
+    """symbol -> mcap Cr from NSE's official semi-annual mcap file (fallback)."""
     try:
         import comm_profile
         by_sym, _ = comm_profile.nse_xlsx_mcap()
@@ -266,7 +327,12 @@ def main():
 
     equity_syms = fetch_equity_symbols(sess)
     log(f"EQUITY_L symbols: {len(equity_syms)}")
-    mcap_by_sym = load_mcap_map()
+    daily = nse_daily.load(log)
+    if daily:
+        mcap_by_sym = {s: v / 1e7 for s, v in daily["mcap"].items()}
+    else:
+        mcap_by_sym = load_mcap_map()
+    hi52 = (daily or {}).get("hi52", {})
     log(f"mcap map: {len(mcap_by_sym)} symbols")
 
     def make_row(sym, close, prev, name, series, pct7, pct3, adj, sme, bse, mcap):
@@ -293,6 +359,9 @@ def main():
             "mcap_cr": mc,
             "bucket": cap_bucket(mc),
             "adj": adj or None,   # split/bonus in window
+            # % below the 52-week high (0 = at the high). NSE names only.
+            "from_hi": (round(min(close / hi52[sym][0] - 1, 0) * 100, 1)
+                        if not bse and sym in hi52 else None),
         }
 
     def pct3_for(sym, base_map, factors_map):
@@ -384,6 +453,8 @@ def main():
         "benchmark": BENCHMARK,
         "benchmark_pct": round(idx_pct, 2) if idx_pct is not None else None,
         "benchmark_pct_3m": round(idx_pct_3m, 2) if idx_pct_3m is not None else None,
+        "mcap_date": (daily or {}).get("date"),
+        "sectors": build_sectors(sess, latest_day, base7_day, base3_day),
         "rows": rows,
     }
     os.makedirs(DATA_DIR, exist_ok=True)

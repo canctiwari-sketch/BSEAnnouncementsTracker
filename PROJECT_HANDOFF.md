@@ -60,23 +60,26 @@ user GitHub PAT (classic, scopes: `repo` + `workflow`) stored in browser localSt
   (`AnnSubCategoryGetData`) is more complete but can't be run for all companies.
 - **NSE announcements API** works from datacenter; **NSE quote-equity (mcap)
   API is 403-blocked** from datacenter/most IPs.
-- **Market cap sources:** persistent cache → **Yahoo Finance** (by symbol,
-  crumb flow, datacenter-friendly) → **BSE** (name→scrip→StockTrading).
-  **screener.in is NOT used** in `comm_profile.py` (it IP-blocks the user's
-  network). `fetch.py` still uses screener as one fallback (runs on GH IP, so
-  it does not affect the user's home network) — leave `fetch.py` as-is.
-- **NSE SME** companies: no free mcap source (Yahoo/BSE don't have them,
-  screener does but is off-limits). They are shown with **"N/A SME"** in the
-  Announcements + Disclosure tabs and are always visible (not hidden by the
-  N/A filter). The daily feed now scans the SME board.
+- **Market cap source (since Dec 2026): `worker/nse_daily.py`** — NSE's daily PR
+  zip: previous-close mcap + 52-week range for every NSE stock incl. SME, one
+  download. Used by announcements, insider, disclosure and rel strength. Yahoo /
+  BSE / NSE's semi-annual file are fallbacks only. BSE-only companies have none.
+  Saved announcements older than 7 days keep the mcap from their time.
+- **NSE's MCP servers** (`mcp.nseindia.in`) have prices and indices but NO market
+  cap, announcements or insider data; nothing here depends on them.
+- **NSE SME** companies get mcap from the same daily file, and are exempt from the
+  ₹50 Cr announcement floor (many genuine ones are below it).
 - **Disclosure seasons** (strict, by filing date): Apr–Jun=Q4, Jul–Sep=Q1,
   Oct–Dec=Q2, Jan–Mar=Q3. Grace = **10 days** after a presentation before
   "no concall" is confirmed (statuses: pending / pres_only / both / call_only).
   Worker merges — past quarters preserved, only current season rebuilt.
   Mcap band: ≥ ₹50 Cr, no upper bound. `FORCE_SEASON`/`FORCE_START`/`FORCE_END`
   and `SKIP_SCREENER=1` env vars exist for manual reprocessing.
-- **Insider BSE** uses `getCorp_Regulation_ng` (25 records/response cap →
-  daily-chunk fetching). Runs daily, 7-day incremental lookback.
+- **Insider NSE** uses `corporates-pit-gg` (filing list) + one XBRL per filing. The
+  old `corporates-pit` still returns 200 but has been empty since May 2026.
+- **Insider BSE** `getCorp_Regulation_ng` stopped on 23 Sep 2026 (403 when tested), so
+  BSE-only companies have no insider trades after that. `insider.py --check` fails
+  the workflow (GitHub emails) when no trade is newer than 6 days.
 - **Offline Deep Research tool** exists separately at
   `C:\Users\canct\Downloads\StockResearchTool` (Flask app, `Start Stock
   Research Tool.bat`) — older code (`gemini-1.5-flash`), NOT synced with website.
@@ -98,7 +101,7 @@ user GitHub PAT (classic, scopes: `repo` + `workflow`) stored in browser localSt
 
 - ₹20,000 Cr upper cap on Disclosure (user wanted to review full list first).
 - Nightly per-scrip announcement backstop for guaranteed coverage of key names.
-- ~107 NSE-SME-only companies in Disclosure show N/A mcap (no free source).
+- BSE-only companies show N/A mcap in Rel Strength (no free source).
 - BSE-only companies are NOT in the Disclosure tab (NSE-based scan).
 
 ---

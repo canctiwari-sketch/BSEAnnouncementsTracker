@@ -1676,6 +1676,7 @@ async function fetchRelStrength() {
         allRelStrength = data.rows || [];
         rsMeta = data;
         relStrengthLoaded = true;
+        renderRsSectors();
         renderRelStrength();
     } catch (e) {
         if (status) { status.textContent = "Failed to load: " + e.message; status.className = "status error"; }
@@ -1702,6 +1703,7 @@ function _rsFiltered() {
         if (bucket === "outperform3m") return r.rs_3m != null && r.rs_3m > 0;
         if (bucket === "underperform3m") return r.rs_3m != null && r.rs_3m < 0;
         if (bucket === "outperform_both") return r.rs != null && r.rs > 0 && r.rs_3m != null && r.rs_3m > 0;
+        if (bucket === "near_high") return r.from_hi != null && r.from_hi >= -5;
         return true;
     });
     const dir = rsSort.dir === "asc" ? 1 : -1;
@@ -1720,6 +1722,34 @@ function _rsFiltered() {
     return rows;
 }
 
+// Sector rotation: which NSE sector indices are leading or lagging. Sorted by
+// the period whose heading was clicked (1 week by default).
+let rsSectorSort = "pct_7d";
+
+function renderRsSectors() {
+    const box = document.getElementById("rsSectors");
+    const sectors = [...(rsMeta.sectors || [])];
+    if (!box) return;
+    box.style.display = sectors.length ? "" : "none";
+    sectors.sort((a, b) => (b[rsSectorSort] ?? -999) - (a[rsSectorSort] ?? -999));
+    const cell = v => {
+        if (v == null) return '<td style="color:#bbb">N/A</td>';
+        const strength = Math.min(Math.abs(v) / 12, 1) * 0.35;
+        const bg = v >= 0 ? `rgba(16,185,129,${strength})` : `rgba(239,68,68,${strength})`;
+        return `<td style="background:${bg}">${v >= 0.05 ? "+" : ""}${v.toFixed(1).replace("-0.0", "0.0")}%</td>`;
+    };
+    const head = (key, label) => `<th class="sortable${rsSectorSort === key ? " rs-sec-on" : ""}" onclick="sortRsSectors('${key}')">${label}${rsSectorSort === key ? " ▼" : ""}</th>`;
+    const table = list => `<table><thead><tr><th>Sector</th>${head("pct_7d", "1 week")}${head("pct_1m", "1 month")}${head("pct_3m", "3 months")}</tr></thead><tbody>`
+        + list.map(s => `<tr><td>${escapeHtml(s.name)}</td>${cell(s.pct_7d)}${cell(s.pct_1m)}${cell(s.pct_3m)}</tr>`).join("") + "</tbody></table>";
+    const half = Math.ceil(sectors.length / 2);
+    document.getElementById("rsSectorBody").innerHTML = table(sectors.slice(0, half)) + table(sectors.slice(half));
+}
+
+function sortRsSectors(key) {
+    rsSectorSort = key;
+    renderRsSectors();
+}
+
 function renderRelStrength() {
     const body = document.getElementById("rsBody");
     if (!body) return;
@@ -1734,11 +1764,14 @@ function renderRelStrength() {
         status.className = "status";
     }
     if (!rows.length) {
-        body.innerHTML = '<tr><td colspan="10" style="text-align:center;padding:24px;color:#999">No matches.</td></tr>';
+        body.innerHTML = '<tr><td colspan="11" style="text-align:center;padding:24px;color:#999">No matches.</td></tr>';
         return;
     }
     const pctCell = v => v == null ? '<span style="color:#bbb">N/A</span>'
         : `<span style="color:${v >= 0 ? "#065f46" : "#b91c1c"};font-weight:600">${v > 0 ? "+" : ""}${v.toFixed(2)}%</span>`;
+    const hiCell = v => v == null ? '<span style="color:#bbb">N/A</span>'
+        : v >= -2 ? `<span class="dsc-badge dsc-b-both">${v === 0 ? "At high" : v.toFixed(1) + "%"}</span>`
+        : `${v.toFixed(1)}%`;
     const CAP_LABEL = { large: "Large", mid: "Mid", small: "Small", micro: "Micro" };
     body.innerHTML = rows.map(r => {
         const g = `https://www.google.com/search?q=${encodeURIComponent(r.name + " share price")}`;
@@ -1753,6 +1786,7 @@ function renderRelStrength() {
             <td style="text-align:right">${pctCell(r.rs)}</td>
             <td style="text-align:right">${pctCell(r.pct_3m)}</td>
             <td style="text-align:right">${pctCell(r.rs_3m)}</td>
+            <td style="text-align:right">${hiCell(r.from_hi)}</td>
             <td>${r.adj ? '<span class="dsc-badge dsc-b-pend">split/bonus adj</span>' : ""}</td>
         </tr>`;
     }).join("");
@@ -1779,6 +1813,7 @@ function exportRelStrength() {
         [`RS 7D vs ${rsMeta.benchmark || "Nifty 500"}`]: r.rs == null ? "" : r.rs,
         "3M Change %": r.pct_3m == null ? "" : r.pct_3m,
         [`RS 3M vs ${rsMeta.benchmark || "Nifty 500"}`]: r.rs_3m == null ? "" : r.rs_3m,
+        "From 52W High %": r.from_hi == null ? "" : r.from_hi,
         Note: r.adj ? "split/bonus adjusted" : "",
     }));
     const ws = XLSX.utils.json_to_sheet(data);
@@ -2048,6 +2083,7 @@ async function fetchInsiderData() {
         const updated = data.last_updated ? new Date(data.last_updated + "Z") : null;
         const updStr = updated ? updated.toLocaleString("en-IN") : "unknown";
         setInsiderStatus(allInsiderTrades.length.toLocaleString() + " trades \u2014 Last updated: " + updStr);
+        showInsiderStaleWarning(data.newest_trade);
         populateInsiderPeriods();
         populateInsiderModes();
         setInsiderDefaults();
@@ -2055,6 +2091,15 @@ async function fetchInsiderData() {
     } catch (e) {
         setInsiderStatus("Error loading insider data: " + e.message, "error");
     }
+}
+
+// The exchanges have changed their insider feeds without notice before, leaving
+// this tab quietly out of date. Say so on the page when trades stop arriving.
+function showInsiderStaleWarning(newest) {
+    const el = document.getElementById("insiderStale");
+    const age = newest ? Math.floor((Date.now() - new Date(newest + "T00:00:00")) / 86400000) : null;
+    el.style.display = age !== null && age > 6 ? "" : "none";
+    el.textContent = `⚠️ No new insider trades for ${age} days (latest: ${newest}). The data source may have stopped working.`;
 }
 
 function populateInsiderPeriods() {

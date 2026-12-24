@@ -16,6 +16,8 @@ from datetime import datetime, timedelta
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import quote
 
+import nse_daily
+
 # ─── Paths ───────────────────────────────────────────────────────────────────
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA_DIR = os.path.join(ROOT, "data")
@@ -819,7 +821,8 @@ def fetch_nse(from_date, to_date, known_mcap=None):
     # Fetch market caps for all filtered symbols.
     # Source order: screener.in -> BSE -> NSE (NSE last; its quote API blocks
     # datacenter IPs, screener is fast & reliable, BSE covers the rest).
-    # SME symbols: skip mcap entirely (no free source — labelled "N/A SME").
+    # SME symbols are never looked up one by one; they get a mcap only from
+    # known_mcap (NSE's daily file), else stay labelled "N/A SME".
     sme_symbols = set(a.get("symbol", "").strip() for a in filtered_raw if a.get("_sme"))
     symbols = list(set(a.get("symbol", "").strip() for a in filtered_raw
                        if a.get("symbol") and not a.get("_sme")))
@@ -871,7 +874,7 @@ def fetch_nse(from_date, to_date, known_mcap=None):
         detail = a.get("attchmntText") or ""
         sym = a.get("symbol", "").strip()
         is_sme = bool(a.get("_sme"))
-        mcap = {} if is_sme else mcap_data.get(sym, {})
+        mcap = (known_mcap if is_sme else mcap_data).get(sym) or {}
         category = categorize(subject, detail)
         results.append({
             "company": a.get("sm_name") or "Unknown",
@@ -885,7 +888,7 @@ def fetch_nse(from_date, to_date, known_mcap=None):
             "category": category,
             "starred": is_starred(category, subject),
             "market_cap": mcap.get("value"),
-            "market_cap_fmt": ("N/A SME" if is_sme else mcap.get("formatted")),
+            "market_cap_fmt": mcap.get("formatted") or ("N/A SME" if is_sme else None),
         })
 
     return results
@@ -1384,6 +1387,12 @@ def main():
             nm = _normalize_name(a.get("company", ""))
             if nm:
                 known_mcap_by_name.setdefault(nm, entry)
+    # NSE's daily file (previous close, whole exchange) beats any cached value,
+    # so new announcements always get a current market cap.
+    daily = nse_daily.load(log)
+    daily_mcap = {s: {"value": round(v), "formatted": _format_mcap(v)}
+                  for s, v in (daily or {}).get("mcap", {}).items()}
+    known_nse_mcap.update(daily_mcap)
     log(f"Loaded cached mcap: {len(known_nse_mcap)} NSE symbols, {len(known_mcap_by_name)} names")
 
     # Fetch from both exchanges in parallel
@@ -1504,7 +1513,9 @@ def main():
     filtered = []
     for a in deduped:
         mcap = a.get("market_cap")
-        if mcap is None or mcap >= MIN_MCAP:
+        # SMEs are exempt: they were always kept (their mcap used to be
+        # unknown), and many genuine ones are below 50 Cr.
+        if mcap is None or mcap >= MIN_MCAP or a.get("sme"):
             filtered.append(a)
     log(f"After mcap filter: {len(filtered)}")
 
@@ -1618,8 +1629,26 @@ def main():
                 if batch_start + RETRY_BATCH < len(need_retry):
                     time.sleep(RETRY_WAIT)
 
-    # Backfill market cap for existing cached NSE announcements still missing it
-    nse_missing_mcap = [a for a in existing if a.get("exchange") == "NSE" and not a.get("market_cap") and a.get("symbol")]
+    # Saved NSE announcements: fill missing market caps from the daily file, and
+    # restate the last 7 days (older ones keep their value from the time).
+    # Mainboard values under 50 Cr are skipped, not written: the micro-cap
+    # cleanup below would delete an announcement that was already on show.
+    recent = {(today - timedelta(days=i)).strftime("%d-%b-%Y") for i in range(8)}
+    refreshed = 0
+    for a in existing:
+        d = daily_mcap.get(a.get("symbol")) if str(a.get("exchange")).startswith("NSE") else None
+        if not d or (a.get("market_cap") and (a.get("date") or "")[:11] not in recent):
+            continue
+        if d["value"] < 50 * 1e7 and not a.get("sme"):
+            continue
+        a["market_cap"], a["market_cap_fmt"] = d["value"], d["formatted"]
+        refreshed += 1
+    log(f"Market cap filled/refreshed from NSE daily file: {refreshed} saved announcements")
+
+    # Look up whatever the daily file doesn't list (delisted, renamed, or the
+    # file was unavailable).
+    nse_missing_mcap = [a for a in existing if a.get("exchange") == "NSE" and not a.get("market_cap")
+                        and a.get("symbol") and a["symbol"] not in daily_mcap]
     if nse_missing_mcap:
         sym_to_cached = {}
         for a in nse_missing_mcap:
@@ -1736,7 +1765,8 @@ def main():
     # Remove micro-caps (below 50 Cr) from entire dataset including cached
     MIN_MCAP_CLEANUP = 50 * 1e7
     before_cleanup = len(merged)
-    merged = [a for a in merged if a.get("market_cap") is None or a.get("market_cap") >= MIN_MCAP_CLEANUP]
+    merged = [a for a in merged if a.get("market_cap") is None or a.get("sme")
+              or a.get("market_cap") >= MIN_MCAP_CLEANUP]
     if before_cleanup != len(merged):
         log(f"Removed {before_cleanup - len(merged)} cached micro-cap announcements (<50 Cr)")
 
